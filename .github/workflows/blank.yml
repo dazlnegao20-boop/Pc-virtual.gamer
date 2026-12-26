@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu PC Virtual - WebOS</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+            height: 100vh;
+            overflow: hidden;
+            color: white;
+            position: relative;
+        }
+
+        /* Área de Trabalho */
+        #desktop {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            flex-wrap: wrap;
+            height: calc(100vh - 45px);
+            align-content: flex-start;
+        }
+
+        .desktop-icon {
+            width: 80px;
+            text-align: center;
+            cursor: pointer;
+            padding: 8px;
+            border-radius: 5px;
+            transition: background 0.2s;
+        }
+        .desktop-icon:hover { background: rgba(255, 255, 255, 0.2); }
+        .desktop-icon .icon { font-size: 36px; margin-bottom: 5px; }
+        .desktop-icon span { font-size: 12px; text-shadow: 1px 1px 2px black; }
+
+        /* Barra de Tarefas */
+        #taskbar {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 45px;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 15px;
+            z-index: 9999;
+        }
+
+        #start-btn {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 6px 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #start-btn:hover { background: #2563eb; }
+
+        #clock { font-size: 13px; }
+
+        /* Janelas */
+        .window {
+            position: absolute;
+            top: 80px;
+            left: 150px;
+            width: 600px;
+            height: 420px;
+            background: #1e293b;
+            border-radius: 8px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #334155;
+        }
+        .window-header {
+            background: #0f172a;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: move;
+        }
+        .window-title { font-size: 14px; font-weight: bold; }
+        .close-btn {
+            background: #ef4444;
+            color: white;
+            border: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .close-btn:hover { background: #dc2626; }
+        .window-content {
+            flex: 1;
+            padding: 15px;
+            overflow-y: auto;
+            background: #f8fafc;
+            color: #0f172a;
+        }
+
+        /* Loja de Jogos */
+        .game-card {
+            background: white;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            padding: 15px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .btn-install {
+            background: #10b981;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .btn-install:hover { background: #059669; }
+        .btn-install:disabled { background: #94a3b8; cursor: not-allowed; }
+
+        /* Jogo da Cobrinha (Canvas) */
+        #snake-canvas {
+            background: #000;
+            display: block;
+            margin: 0 auto;
+            border: 2px solid #334155;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="desktop">
+        <div class="desktop-icon" onclick="openStore()">
+            <div class="icon">🛒</div>
+            <span>Loja de Jogos</span>
+        </div>
+        <div class="desktop-icon" onclick="openBrowser()">
+            <div class="icon">🌐</div>
+            <span>Navegador</span>
+        </div>
+        <div class="desktop-icon" onclick="openNotepad()">
+            <div class="icon">📝</div>
+            <span>Bloco de Notas</span>
+        </div>
+    </div>
+
+    <div id="taskbar">
+        <button id="start-btn" onclick="openStore()">⊞ Iniciar / Loja</button>
+        <div id="clock">00:00</div>
+    </div>
+
+    <script>
+        let zIndexCounter = 10;
+        let installedGames = {};
+
+        // Atualizar relógio
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('clock').innerText = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+        }, 1000);
+
+        // Função para criar janelas arrastáveis
+        function createWindow(title, contentHTML, width = 600, height = 420) {
+            const win = document.createElement('div');
+            win.className = 'window';
+            win.style.width = width + 'px';
+            win.style.height = height + 'px';
+            win.style.zIndex = ++zIndexCounter;
+            win.style.top = (60 + Math.random() * 60) + 'px';
+            win.style.left = (120 + Math.random() * 100) + 'px';
+
+            win.innerHTML = `
+                <div class="window-header">
+                    <span class="window-title">${title}</span>
+                    <button class="close-btn" onclick="this.parentElement.parentElement.remove()">X</button>
+                </div>
+                <div class="window-content">${contentHTML}</div>
+            `;
+
+            win.addEventListener('mousedown', () => win.style.zIndex = ++zIndexCounter);
+
+            // Lógica de arrastar a janela
+            const header = win.querySelector('.window-header');
+            let isDragging = false, offsetX, offsetY;
+            header.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                offsetX = e.clientX - win.offsetLeft;
+                offsetY = e.clientY - win.offsetTop;
+            });
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                win.style.left = (e.clientX - offsetX) + 'px';
+                win.style.top = (e.clientY - offsetY) + 'px';
+            });
+            document.addEventListener('mouseup', () => isDragging = false);
+
+            document.body.appendChild(win);
+            return win;
+        }
+
+        // Loja de Jogos
+        function openStore() {
+            const html = `
+                <h2>Loja de Jogos do WebOS</h2>
+                <p style="margin-bottom: 15px; color: #475569;">Baixe jogos para adicionar à sua Área de Trabalho:</p>
+                
+                <div class="game-card">
+                    <div>
+                        <strong>🐍 Jogo da Cobrinha (Snake)</strong>
+                        <p style="font-size: 12px; color: #64748b;">O clássico jogo retrô para rodar direto no PC virtual.</p>
+                    </div>
+                    <button class="btn-install" id="btn-snake" onclick="installGame('snake', '🐍', 'Snake Game')" ${installedGames['snake'] ? 'disabled' : ''}>
+                        ${installedGames['snake'] ? 'Instalado' : 'Baixar'}
+                    </button>
+                </div>
+
+                <div class="game-card">
+                    <div>
+                        <strong>🦖 Dino Runner (Online)</strong>
+                        <p style="font-size: 12px; color: #64748b;">O jogo do dinossauro do Chrome.</p>
+                    </div>
+                    <button class="btn-install" id="btn-dino" onclick="installGame('dino', '🦖', 'Dino Game')" ${installedGames['dino'] ? 'disabled' : ''}>
+                        ${installedGames['dino'] ? 'Instalado' : 'Baixar'}
+                    </button>
+                </div>
+            `;
+            createWindow('🛒 Loja de Jogos', html, 500, 350);
+        }
+
+        // Instalar jogo na área de trabalho
+        function installGame(id, emoji, name) {
+            if (installedGames[id]) return;
+            installedGames[id] = true;
+
+            const btn = document.getElementById('btn-' + id);
+            if (btn) {
+                btn.innerText = 'Instalando...';
+                btn.disabled = true;
+            }
+
+            setTimeout(() => {
+                if (btn) btn.innerText = 'Instalado';
+                const icon = document.createElement('div');
+                icon.className = 'desktop-icon';
+                icon.innerHTML = `<div class="icon">${emoji}</div><span>${name}</span>`;
+                icon.onclick = () => {
+                    if (id === 'snake') openSnakeGame();
+                    if (id === 'dino') openDinoGame();
+                };
+                document.getElementById('desktop').appendChild(icon);
+            }, 1000);
+        }
+
+        // Jogo da Cobrinha funcional
+        function openSnakeGame() {
+            const html = `
+                <div style="text-align:center;">
+                    <p style="margin-bottom:8px;">Use as <b>setas do teclado</b> para jogar!</p>
+                    <canvas id="snake-canvas" width="320" height="320"></canvas>
+                </div>
+            `;
+            const win = createWindow('🐍 Snake Game', html, 380, 410);
+            const canvas = win.querySelector('#snake-canvas');
+            const ctx = canvas.getContext('2d');
+            
+            let box = 16;
+            let snake = [{ x: 9 * box, y: 10 * box }];
+            let food = { x: Math.floor(Math.random() * 19) * box, y: Math.floor(Math.random() * 19) * box };
+            let d = "RIGHT";
+
+            const keyHandler = (event) => {
+                if (event.keyCode == 37 && d != "RIGHT") d = "LEFT";
+                else if (event.keyCode == 38 && d != "DOWN") d = "UP";
+                else if (event.keyCode == 39 && d != "LEFT") d = "RIGHT";
+                else if (event.keyCode == 40 && d != "UP") d = "DOWN";
+            };
+            document.addEventListener("keydown", keyHandler);
+
+            const game = setInterval(() => {
+                if (!document.body.contains(win)) {
+                    clearInterval(game);
+                    document.removeEventListener("keydown", keyHandler);
+                    return;
+                }
+                ctx.fillStyle = "#000";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                for (let i = 0; i < snake.length; i++) {
+                    ctx.fillStyle = (i == 0) ? "#10b981" : "#34d399";
+                    ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                }
+
+                ctx.fillStyle = "#ef4444";
+                ctx.fillRect(food.x, food.y, box, box);
+
+                let snakeX = snake[0].x;
+                let snakeY = snake[0].y;
+
+                if (d == "LEFT") snakeX -= box;
+                if (d == "UP") snakeY -= box;
+                if (d == "RIGHT") snakeX += box;
+                if (d == "DOWN") snakeY += box;
+
+                if (snakeX == food.x && snakeY == food.y) {
+                    food = { x: Math.floor(Math.random() * 19) * box, y: Math.floor(Math.random() * 19) * box };
+                } else {
+                    snake.pop();
+                }
+
+                let newHead = { x: snakeX, y: snakeY };
+                if (snakeX < 0 || snakeY < 0 || snakeX >= canvas.width || snakeY >= canvas.height) {
+                    snake = [{ x: 9 * box, y: 10 * box }];
+                    d = "RIGHT";
+                } else {
+                    snake.unshift(newHead);
+                }
+            }, 120);
+        }
+
+        function openDinoGame() {
+            const html = `<iframe src="https://chromedino.com/" style="width:100%; height:100%; border:none;"></iframe>`;
+            createWindow('🦖 Dino Runner', html, 640, 360);
+        }
+
+        function openBrowser() {
+            const html = `
+                <p style="margin-bottom:10px;">Alguns sites bloqueiam exibição em janelas, mas você pode testar aqui:</p>
+                <iframe src="https://pt.wikipedia.org" style="width:100%; height:88%; border:1px solid #ccc;"></iframe>
+            `;
+            createWindow('🌐 Navegador Web', html, 650, 450);
+        }
+
+        function openNotepad() {
+            const html = `<textarea style="width:100%; height:100%; border:none; outline:none; resize:none; font-size:15px;" placeholder="Digite suas anotações aqui..."></textarea>`;
+            createWindow('📝 Bloco de Notas', html, 450, 320);
+        }
+    </script>
+</body>
+</html>
